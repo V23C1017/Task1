@@ -1,0 +1,72 @@
+#!/usr/bin/python3
+# SPDX-FileCopyrightText: 2026 YUKIFUMI ITOHIYA
+# SPDX-License-Identifier: BSD-3-Clause
+
+import os
+import sys
+from datetime import datetime
+
+
+def get_files(target_paths):
+    exclude_dirs = {'.git', '__pycache__', 'node_modules', '.venv', 'venv'}
+    file_list = []
+
+    for raw_path in target_paths:
+        path = raw_path.strip()
+        if not path or not os.path.exists(path):
+            continue
+
+        if os.path.isfile(path):
+            try:
+                mtime = os.path.getmtime(path)
+                file_list.append((mtime, path))
+            except OSError:
+                pass
+            continue
+
+        for root, dirs, files in os.walk(path):
+            dirs[:] = [d for d in dirs if not d.startswith('.') and d not in exclude_dirs]
+            for file in files:
+                if file.startswith('.'):
+                    continue
+                filepath = os.path.join(root, file)
+                try:
+                    mtime = os.path.getmtime(filepath)
+                    file_list.append((mtime, filepath))
+                except OSError:
+                    continue
+
+    file_list.sort(key=lambda x: x[0], reverse=True)
+    return file_list
+
+
+def main():
+    # 標準入力が繋がっていない場合（直接 ./access100 だけ実行した場合）はエラー終了
+    if sys.stdin.isatty():
+        sys.stderr.write("エラー: 標準入力から対象パスを指定してください（例: echo . | ./access100）\n")
+        sys.exit(1)
+
+    input_lines = sys.stdin.read().splitlines()
+    if not input_lines:
+        sys.stderr.write("エラー: 標準入力が空です\n")
+        sys.exit(1)
+
+    # 第1引数で表示件数を指定できるようにする（省略時は100件）
+    limit = 100
+    if len(sys.argv) >= 2:
+        try:
+            limit = int(sys.argv[1])
+            if limit <= 0:
+                raise ValueError
+        except ValueError:
+            sys.stderr.write("エラー: 引数には1以上の整数を指定してください\n")
+            sys.exit(1)
+
+    files = get_files(input_lines)
+    for mtime, filepath in files[:limit]:
+        dt = datetime.fromtimestamp(mtime).strftime('%Y-%m-%d %H:%M:%S')
+        print(f"{dt}  {filepath}")
+
+
+if __name__ == '__main__':
+    main()
